@@ -17,6 +17,7 @@ It describes the design in detail, discusses the verification approach and the r
    performance_counters
    exception_interrupts
    pmp
+   x_ext
    debug
    tracer
    verification
