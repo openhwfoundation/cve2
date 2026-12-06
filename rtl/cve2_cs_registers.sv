@@ -1325,7 +1325,8 @@ import cve2_pkg::*;
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      mcountinhibit_q <= '0;
+      // All counters are inhibited at reset. Bit 1 is unused and reads 0.
+      mcountinhibit_q <= ~(MHPMCounterNum+3)'(2);
     end else begin
       mcountinhibit_q <= mcountinhibit_d;
     end
