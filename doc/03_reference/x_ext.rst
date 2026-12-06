@@ -1,3 +1,6 @@
+..    Copyright (c) 2026, Luis Waucquez, CEIMM-UPM
+..    SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+
 .. _x_ext:
 
 eXtension Interface
@@ -56,9 +59,9 @@ The coprocessor must take these parameters into account and comply with their co
 +------------------------------+------------------------+-----------------------+--------------------------------------------------------------------+
 | ``X_HARTID_WIDTH``           | int unsigned           | 32                    | Width of ``hartid`` signals.                                       |
 +------------------------------+------------------------+-----------------------+--------------------------------------------------------------------+
-| ``X_DUALREAD``               | int unsigned           | 0                     | Dual read not supported                                            |
+| ``X_DUAL_READ``              | int unsigned           | 0                     | Dual read not supported                                            |
 +------------------------------+------------------------+-----------------------+--------------------------------------------------------------------+
-| ``X_DUALWRITE``              | int unsigned           | 0                     | Dual write not supported                                           |
+| ``X_DUAL_WRITE``             | int unsigned           | 0                     | Dual write not supported                                           |
 +------------------------------+------------------------+-----------------------+--------------------------------------------------------------------+
 | ``X_ISSUE_REGISTER_SPLIT``   | int unsigned           | 0                     | Registers are provided at the same time as issue.                  |
 +------------------------------+------------------------+-----------------------+--------------------------------------------------------------------+
@@ -70,11 +73,11 @@ The corresponding type definitions are listed below.
 +------------------------------------------+----------------------------------------+----------------------------------------------------------------+
 | Name                                     | Definition                             | Description                                                    |
 +==========================================+========================================+================================================================+
-| .. _readregflags:                        | logic [X_NUM_RS+X_DUALREAD-1:0]        | Vector with a flag per possible source register.               |
+| .. _readregflags:                        | logic [X_NUM_RS+X_DUAL_READ-1:0]       | Vector with a flag per possible source register.               |
 |                                          |                                        |                                                                |
 | ``readregflags_t``                       |                                        |                                                                |
 +------------------------------------------+----------------------------------------+----------------------------------------------------------------+
-| .. _writeregflags:                       | logic [X_DUALWRITE:0]                  | Bit vector indicating destination registers for write back.    |
+| .. _writeregflags:                       | logic [X_DUAL_WRITE:0]                 | Bit vector indicating destination registers for write back.    |
 |                                          |                                        | The width depends on the ability to perform dual write.        |
 | ``writeregflags_t``                      |                                        | The CVE2 does not support dual write.                          |
 +------------------------------------------+----------------------------------------+----------------------------------------------------------------+
@@ -89,7 +92,7 @@ The corresponding type definitions are listed below.
 
 
 
-INTERFACES
+Interfaces
 ----------
 :file:`rtl/cve2_top.sv`
 
@@ -232,7 +235,10 @@ Result interface
 The result interface allows the coprocessor to signal the completion of an offloaded instruction and, when required, return data for
 register file writeback.
 
-CVE2 is always ready to accept results from the coprocessor, as ``x_result_ready_o`` is tied high when the eXtension interface is enabled.
+When the eXtension interface is enabled, ``x_result_ready_o`` is tied high, indicating that the interface is always ready to accept results.
+Despite this, the current CVE2 implementation handles instructions requiring register file writeback through multicycle execution and does
+not support writeback during the issue handshake cycle. As a result, these instructions must return their result no earlier than the cycle
+following the issue handshake.
 A result transaction is required for every accepted instruction, including instructions that do not require a register file writeback.
 
 +---------------------------+-----------------+-----------------+------------------------------------------------------------------+
