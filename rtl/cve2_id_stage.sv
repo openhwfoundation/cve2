@@ -274,6 +274,8 @@ module cve2_id_stage #(
 
   // CV-X-IF
   logic stall_coproc;
+  logic stall_fence;
+  logic fence_dec;
   logic scoreboard_busy;
 
   ///////////////
@@ -792,6 +794,7 @@ module cve2_id_stage #(
     stall_branch            = 1'b0;
     stall_alu               = 1'b0;
     stall_coproc            = 1'b0;
+    stall_fence             = 1'b0;
     branch_set_raw_d        = 1'b0;
     jump_set_raw            = 1'b0;
     perf_branch_o           = 1'b0;
@@ -800,75 +803,80 @@ module cve2_id_stage #(
     if (instr_executing_spec) begin
       unique case (id_fsm_q)
         FIRST_CYCLE: begin
-          unique case (1'b1)
-            lsu_req_dec: begin
-              begin
-                // LSU operation
-                id_fsm_d    = MULTI_CYCLE;
+          // FENCE and FENCE.I wait until all offloaded CV-X-IF instructions have completed
+          if (fence_dec && scoreboard_busy) begin
+            stall_fence = 1'b1;
+          end else begin
+            unique case (1'b1)
+              lsu_req_dec: begin
+                begin
+                  // LSU operation
+                  id_fsm_d    = MULTI_CYCLE;
+                end
               end
-            end
-            multdiv_en_dec: begin
-              // MUL or DIV operation
-              if (~ex_valid_i) begin
-                // When single-cycle multiply is configured mul can finish in the first cycle so
-                // only enter MULTI_CYCLE state if a result isn't immediately available
+              multdiv_en_dec: begin
+                // MUL or DIV operation
+                if (~ex_valid_i) begin
+                  // When single-cycle multiply is configured mul can finish in the first cycle so
+                  // only enter MULTI_CYCLE state if a result isn't immediately available
+                  id_fsm_d      = MULTI_CYCLE;
+                  rf_we_raw     = 1'b0;
+                  stall_multdiv = 1'b1;
+                end
+              end
+              branch_in_dec: begin
+                // cond branch operation
+                // All branches take two cycles in fixed time execution mode, regardless of branch
+                // condition.
+                // SEC_CM: CORE.DATA_REG_SW.SCA
+                id_fsm_d         = (branch_decision_i) ?
+                                       MULTI_CYCLE : FIRST_CYCLE;
+                stall_branch     = branch_decision_i;
+                branch_set_raw_d = branch_decision_i;
+
+                perf_branch_o = 1'b1;
+              end
+              jump_in_dec: begin
+                // uncond branch operation
+                id_fsm_d      = MULTI_CYCLE;
+                stall_jump    = 1'b1;
+                jump_set_raw  = jump_set_dec;
+              end
+              alu_multicycle_dec: begin
+                stall_alu     = 1'b1;
                 id_fsm_d      = MULTI_CYCLE;
                 rf_we_raw     = 1'b0;
-                stall_multdiv = 1'b1;
               end
-            end
-            branch_in_dec: begin
-              // cond branch operation
-              // All branches take two cycles in fixed time execution mode, regardless of branch
-              // condition.
-              // SEC_CM: CORE.DATA_REG_SW.SCA
-              id_fsm_d         = (branch_decision_i) ?
-                                     MULTI_CYCLE : FIRST_CYCLE;
-              stall_branch     = branch_decision_i;
-              branch_set_raw_d = branch_decision_i;
+              illegal_insn_dec: begin
 
-              perf_branch_o = 1'b1;
-            end
-            jump_in_dec: begin
-              // uncond branch operation
-              id_fsm_d      = MULTI_CYCLE;
-              stall_jump    = 1'b1;
-              jump_set_raw  = jump_set_dec;
-            end
-            alu_multicycle_dec: begin
-              stall_alu     = 1'b1;
-              id_fsm_d      = MULTI_CYCLE;
-              rf_we_raw     = 1'b0;
-            end
-            illegal_insn_dec: begin
-
-              // CV-X-IF
-              if(XInterface) begin
-                if(x_issue_valid_o && x_issue_ready_i) begin
-                  if(x_issue_resp_i.accept && x_issue_resp_i.writeback) begin
-                      id_fsm_d = MULTI_CYCLE;
-                      stall_coproc = 1'b1;
-                      coproc_done  = 1'b0;
+                // CV-X-IF
+                if(XInterface) begin
+                  if(x_issue_valid_o && x_issue_ready_i) begin
+                    if(x_issue_resp_i.accept && x_issue_resp_i.writeback) begin
+                        id_fsm_d = MULTI_CYCLE;
+                        stall_coproc = 1'b1;
+                        coproc_done  = 1'b0;
+                    end
+                    else begin
+                      id_fsm_d = FIRST_CYCLE;
+                    end
                   end
                   else begin
+                    stall_coproc = 1'b1;
                     id_fsm_d = FIRST_CYCLE;
                   end
                 end
                 else begin
-                  stall_coproc = 1'b1;
                   id_fsm_d = FIRST_CYCLE;
                 end
-              end
-              else begin
-                id_fsm_d = FIRST_CYCLE;
+
               end
 
-            end
-
-            default: begin
-              id_fsm_d      = FIRST_CYCLE;
-            end
-          endcase
+              default: begin
+                id_fsm_d      = FIRST_CYCLE;
+              end
+            endcase
+          end
         end
 
         MULTI_CYCLE: begin
@@ -904,8 +912,11 @@ module cve2_id_stage #(
 
   // Stall ID/EX stage for reason that relates to instruction in ID/EX, update assertion below if
   // modifying this.
+  assign fence_dec = (instr_rdata_i[6:0] == OPCODE_MISC_MEM) &&
+                     (instr_rdata_i[14:12] inside {3'b000, 3'b001}) && ~illegal_insn_dec;
+
   assign stall_id = stall_mem | stall_multdiv | stall_jump | stall_branch |
-                      stall_alu | (XInterface & stall_coproc);
+                      stall_alu | (XInterface & stall_coproc) | stall_fence;
 
   // Generally illegal instructions have no reason to stall, however they must still stall waiting
   // for outstanding memory requests so exceptions related to them take priority over the illegal
