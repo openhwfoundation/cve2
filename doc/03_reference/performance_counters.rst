@@ -53,7 +53,7 @@ If an event selector CSR is 0, this means that the corresponding counter is not 
 Controlling the counters from software
 --------------------------------------
 
-By default, all available counters are enabled after reset.
+All available counters are disabled after reset: ``mcountinhibit`` resets with the bits of all implemented counters set.
 They can be individually enabled/disabled by overwriting the corresponding bit in the ``mcountinhibit`` CSR at address ``0x320`` as described in the RISC-V Privileged Specification, version 1.11 (see Machine Counter-Inhibit CSR, Section 3.1.13).
 In particular, to enable/disable ``mcycle(h)``, bit 0 must be written. For ``minstret(h)``, it is bit 2. For event counter ``mhpmcounterX(h)``, it is bit X.
 

@@ -1323,9 +1323,14 @@ import cve2_pkg::*;
     assign mcountinhibit = mcountinhibit_q;
   end
 
+  localparam int unsigned MCOUNTINHIBIT_WIDTH = MHPMCounterNum + 3;
+  localparam logic [MCOUNTINHIBIT_WIDTH-1:0] MCOUNTINHIBIT_RST =
+      ~{{(MCOUNTINHIBIT_WIDTH-2){1'b0}}, 2'b10};
+
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      mcountinhibit_q <= '0;
+      // All counters are inhibited at reset. Bit 1 is unused and reads 0.
+      mcountinhibit_q <= MCOUNTINHIBIT_RST;
     end else begin
       mcountinhibit_q <= mcountinhibit_d;
     end
